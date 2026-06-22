@@ -53,8 +53,15 @@
             <i data-lucide="landmark" class="w-6 h-6 text-blue-300"></i>
             <h1 class="text-xl font-bold tracking-wide">The Legislative Decoder <span class="text-xs font-normal bg-blue-700 px-2 py-1 rounded ml-2 text-blue-100">Civic Tech Hub</span></h1>
         </div>
-        <div class="flex items-center space-x-4">
-            <div class="relative">
+        <div class="flex items-center space-x-2">
+            <!-- Multi-LLM Provider Dropdown -->
+            <select id="llm-provider" class="bg-civic-700 border border-civic-500 text-white text-sm rounded py-1.5 px-2 focus:outline-none focus:ring-2 focus:ring-blue-400 cursor-pointer transition-colors hover:bg-civic-500">
+                <option value="gemini">Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+            </select>
+            <!-- API Key Input & Indicator -->
+            <div class="relative flex items-center">
                 <i data-lucide="key" id="api-key-icon" class="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 transition-colors"></i>
                 <input type="password" id="api-key" placeholder="Enter Gemini API Key..." class="pl-9 pr-8 py-1.5 rounded bg-civic-700 border border-civic-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 text-white placeholder-gray-400 transition-all w-64" autocomplete="off">
                 <div id="api-key-indicator" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-red-400 transition-colors shadow-[0_0_5px_rgba(248,113,113,0.5)]" title="API Key Missing"></div>
@@ -196,29 +203,6 @@
         lucide.createIcons();
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-        // --- API Key Indicator Logic ---
-        const apiKeyInput = document.getElementById('api-key');
-        const apiKeyIndicator = document.getElementById('api-key-indicator');
-        const apiKeyIcon = document.getElementById('api-key-icon');
-
-        apiKeyInput.addEventListener('input', (e) => {
-            if (e.target.value.trim().length > 0) {
-                apiKeyIndicator.classList.replace('bg-red-400', 'bg-green-400');
-                apiKeyIndicator.classList.replace('shadow-[0_0_5px_rgba(248,113,113,0.5)]', 'shadow-[0_0_5px_rgba(74,222,128,0.5)]');
-                apiKeyIndicator.title = "API Key Entered";
-                apiKeyIcon.classList.replace('text-gray-400', 'text-green-400');
-                apiKeyInput.classList.replace('border-civic-500', 'border-green-500');
-                apiKeyInput.classList.replace('focus:ring-blue-400', 'focus:ring-green-400');
-            } else {
-                apiKeyIndicator.classList.replace('bg-green-400', 'bg-red-400');
-                apiKeyIndicator.classList.replace('shadow-[0_0_5px_rgba(74,222,128,0.5)]', 'shadow-[0_0_5px_rgba(248,113,113,0.5)]');
-                apiKeyIndicator.title = "API Key Missing";
-                apiKeyIcon.classList.replace('text-green-400', 'text-gray-400');
-                apiKeyInput.classList.replace('border-green-500', 'border-civic-500');
-                apiKeyInput.classList.replace('focus:ring-green-400', 'focus:ring-blue-400');
-            }
-        });
-
         const state = {
             documents: [], // { id, name, text, pdfDoc, pageCount }
             activeDocId: null,
@@ -238,7 +222,42 @@
         const docList = document.getElementById('document-list');
         const emptyState = document.getElementById('empty-state');
         const docCountEl = document.getElementById('doc-count');
+
+        // --- STREAMING_CHUNK:Setting up dynamic API Key UI and Provider Dropdown... ---
+        // --- API Key Indicator Logic & Provider Selection ---
+        const apiKeyInput = document.getElementById('api-key');
+        const apiKeyIndicator = document.getElementById('api-key-indicator');
+        const apiKeyIcon = document.getElementById('api-key-icon');
+        const providerSelect = document.getElementById('llm-provider');
+
+        // Change placeholder based on selected provider
+        providerSelect.addEventListener('change', (e) => {
+            const provider = e.target.value;
+            let providerName = provider.charAt(0).toUpperCase() + provider.slice(1);
+            if(provider === 'openai') providerName = 'OpenAI';
+            apiKeyInput.placeholder = `Enter ${providerName} API Key...`;
+        });
+
+        // Glow Green if text is entered
+        apiKeyInput.addEventListener('input', (e) => {
+            if (e.target.value.trim().length > 0) {
+                apiKeyIndicator.classList.replace('bg-red-400', 'bg-green-400');
+                apiKeyIndicator.classList.replace('shadow-[0_0_5px_rgba(248,113,113,0.5)]', 'shadow-[0_0_5px_rgba(74,222,128,0.5)]');
+                apiKeyIndicator.title = "API Key Entered";
+                apiKeyIcon.classList.replace('text-gray-400', 'text-green-400');
+                apiKeyInput.classList.replace('border-civic-500', 'border-green-500');
+                apiKeyInput.classList.replace('focus:ring-blue-400', 'focus:ring-green-400');
+            } else {
+                apiKeyIndicator.classList.replace('bg-green-400', 'bg-red-400');
+                apiKeyIndicator.classList.replace('shadow-[0_0_5px_rgba(74,222,128,0.5)]', 'shadow-[0_0_5px_rgba(248,113,113,0.5)]');
+                apiKeyIndicator.title = "API Key Missing";
+                apiKeyIcon.classList.replace('text-green-400', 'text-gray-400');
+                apiKeyInput.classList.replace('border-green-500', 'border-civic-500');
+                apiKeyInput.classList.replace('focus:ring-green-400', 'focus:ring-blue-400');
+            }
+        });
         
+        // --- STREAMING_CHUNK:Implementing local PDF.js parsing... ---
         // --- Document Handling ---
         fileUpload.addEventListener('change', async (e) => {
             const files = Array.from(e.target.files);
@@ -319,6 +338,7 @@
             lucide.createIcons();
         }
 
+        // --- STREAMING_CHUNK:Implementing Canvas PDF Page rendering... ---
         function setActiveDocument(id) {
             state.activeDocId = id;
             state.pageNum = 1;
@@ -389,6 +409,7 @@
             queueRenderPage(state.pageNum);
         }
 
+        // --- STREAMING_CHUNK:Setting up UI interaction handlers... ---
         // --- UI Interactions ---
         function switchView(view) {
             ['pdf', 'map', 'timeline'].forEach(v => {
@@ -428,7 +449,8 @@
             }
         });
 
-        // --- Chat & AI Integration ---
+        // --- STREAMING_CHUNK:Setting up Chat Handlers... ---
+        // --- Chat Integration ---
         const chatForm = document.getElementById('chat-form');
         const chatInput = document.getElementById('chat-input');
         const chatHistoryEl = document.getElementById('chat-history');
@@ -441,7 +463,7 @@
             appendChatMessage('User', text);
             chatInput.value = '';
             
-            const response = await callGeminiAPI(text, false);
+            const response = await callLLMAPI(text, false);
             if (response) {
                 appendChatMessage('AI', response);
             }
@@ -461,7 +483,7 @@
             let icon = role === 'User' ? '<i data-lucide="user" class="w-4 h-4 text-blue-600 inline mr-1"></i>' : '<i data-lucide="bot" class="w-4 h-4 text-civic-700 inline mr-1"></i>';
             if (isError) icon = '<i data-lucide="alert-circle" class="w-4 h-4 text-red-600 inline mr-1"></i>';
             
-            // Basic markdown parsing for bold
+            // Basic markdown parsing for bold and line breaks
             const formattedText = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
 
             el.innerHTML = `<div class="font-semibold text-xs mb-1 flex items-center">${icon} ${role}</div><div class="leading-relaxed">${formattedText}</div>`;
@@ -470,100 +492,167 @@
             lucide.createIcons();
         }
 
+        // --- STREAMING_CHUNK:Writing the powerful Multi-Provider LLM Router... ---
+        // --- Universal LLM Routing & Document Context Injection ---
         function getContextText() {
             if (state.documents.length === 0) return "No documents uploaded.";
             let ctx = "UPLOADED DOCUMENTS:\n";
             state.documents.forEach(doc => {
                 ctx += `--- START DOCUMENT: ${doc.name} ---\n`;
-                // Limit chars to prevent massive payloads if needed, though gemini handles 1M+. 
                 ctx += doc.text + "\n"; 
                 ctx += `--- END DOCUMENT: ${doc.name} ---\n\n`;
             });
             return ctx;
         }
 
-        async function callGeminiAPI(promptText, isJson = false, jsonSchema = null) {
+        // Resilient JSON extractor for OpenAI/Anthropic markdown wraps
+        function extractJSON(text) {
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+                if (match && match[1]) {
+                    try {
+                        return JSON.parse(match[1]);
+                    } catch (err) {
+                        throw new Error("Failed to parse extracted JSON markdown.");
+                    }
+                }
+                throw new Error("No valid JSON found in response.");
+            }
+        }
+
+        async function callLLMAPI(promptText, isJson = false, jsonSchema = null) {
             const apiKey = document.getElementById('api-key').value.trim();
+            const provider = document.getElementById('llm-provider').value;
+            
             if (!apiKey) {
-                appendChatMessage('System', 'Please enter your Gemini API key in the top right.', true);
+                appendChatMessage('System', 'Please enter your API key in the top right.', true);
                 return null;
             }
 
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
             const isHighSchooler = document.getElementById('high-school-toggle').checked;
-
             let systemInstruction = "You are an expert civic technologist and legislative analyst. Your job is to analyze the provided documents, answer questions factually based on them, and help the user understand complex legislation. You must handle general queries gracefully, but prioritize uploaded documents when analyzing laws.";
+            
             if (isHighSchooler) {
                 systemInstruction += " EXTREMELY IMPORTANT: Explain everything at an 8th-grade level. Use simple vocabulary, analogies (like sports or school rules), and completely drop complex legal jargon.";
             }
 
             let fullPrompt = `Context Documents:\n${getContextText()}\n\nUser Request: ${promptText}`;
 
-            const payload = {
-                contents: [{ parts: [{ text: fullPrompt }] }],
-                systemInstruction: { parts: [{ text: systemInstruction }] },
-            };
-
-            if (isJson && jsonSchema) {
-                payload.generationConfig = {
-                    responseMimeType: "application/json",
-                    responseSchema: jsonSchema
-                };
+            // Show thinking indicator for text chats
+            let loadingId = null;
+            if(!isJson) {
+                const el = document.createElement('div');
+                loadingId = 'loader-' + Date.now();
+                el.id = loadingId;
+                el.className = `chat-message p-3 rounded-lg text-sm shadow-sm border bg-white border-gray-200 mr-6 text-gray-500 italic flex items-center`;
+                el.innerHTML = `<div class="loader w-4 h-4 mr-2 border-gray-300 border-t-civic-700"></div> AI is analyzing...`;
+                chatHistoryEl.appendChild(el);
+                chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
             }
 
             try {
-                // Show thinking indicator in chat if it's a standard chat query
-                let loadingId = null;
-                if(!isJson) {
-                    const el = document.createElement('div');
-                    loadingId = 'loader-' + Date.now();
-                    el.id = loadingId;
-                    el.className = `chat-message p-3 rounded-lg text-sm shadow-sm border bg-white border-gray-200 mr-6 text-gray-500 italic flex items-center`;
-                    el.innerHTML = `<div class="loader w-4 h-4 mr-2 border-gray-300 border-t-civic-700"></div> AI is analyzing...`;
-                    chatHistoryEl.appendChild(el);
-                    chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
-                }
+                let outputText = "";
 
-                const res = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                if(loadingId) {
-                    document.getElementById(loadingId).remove();
-                }
-
-                const data = await res.json();
-                
-                if (data.error) {
-                    throw new Error(data.error.message);
-                }
-
-                const outputText = data.candidates[0].content.parts[0].text;
-                
-                if (isJson) {
-                    try {
-                        return JSON.parse(outputText);
-                    } catch (e) {
-                        console.error("Failed to parse JSON from LLM:", outputText);
-                        throw new Error("AI returned malformed data formatting.");
+                // --- Provider: Gemini ---
+                if (provider === 'gemini') {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+                    const payload = {
+                        contents: [{ parts: [{ text: fullPrompt }] }],
+                        systemInstruction: { parts: [{ text: systemInstruction }] },
+                    };
+                    if (isJson && jsonSchema) {
+                        payload.generationConfig = { responseMimeType: "application/json", responseSchema: jsonSchema };
                     }
+                    
+                    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    const data = await res.json();
+                    if (data.error) throw new Error(data.error.message);
+                    outputText = data.candidates[0].content.parts[0].text;
+
+                // --- Provider: OpenAI ---
+                } else if (provider === 'openai') {
+                    const url = "https://api.openai.com/v1/chat/completions";
+                    if (isJson && jsonSchema) {
+                        systemInstruction += `\n\nOUTPUT FORMAT REQUIRED: You must respond ONLY in valid JSON format matching this schema: ${JSON.stringify(jsonSchema)}`;
+                    }
+                    const payload = {
+                        model: "gpt-4o-mini", // Cost effective, high context limits
+                        messages: [
+                            { role: "system", content: systemInstruction },
+                            { role: "user", content: fullPrompt }
+                        ]
+                    };
+                    if (isJson) payload.response_format = { type: "json_object" };
+
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await res.json();
+                    if (data.error) throw new Error(data.error.message);
+                    outputText = data.choices[0].message.content;
+
+                // --- Provider: Anthropic ---
+                } else if (provider === 'anthropic') {
+                    const url = "https://api.anthropic.com/v1/messages";
+                    if (isJson && jsonSchema) {
+                        systemInstruction += `\n\nOUTPUT FORMAT REQUIRED: You must respond ONLY in valid JSON format matching this schema: ${JSON.stringify(jsonSchema)}. Do not wrap in markdown, output raw JSON.`;
+                    }
+                    const payload = {
+                        model: "claude-3-5-haiku-20241022", // Fast and capable of massive context
+                        max_tokens: 4096,
+                        system: systemInstruction,
+                        messages: [{ role: "user", content: fullPrompt }]
+                    };
+
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 
+                            'Content-Type': 'application/json', 
+                            'x-api-key': apiKey,
+                            'anthropic-version': '2023-06-01',
+                            'anthropic-dangerously-allow-browser': 'true' // Crucial for client-side API calls
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await res.json();
+                    if (data.error) throw new Error(data.error.message);
+                    outputText = data.content[0].text;
+                }
+
+                // Cleanup UI
+                if(loadingId) document.getElementById(loadingId).remove();
+                
+                // Final Parsing
+                if (isJson) {
+                    return extractJSON(outputText);
                 }
                 
                 return outputText;
 
             } catch (err) {
                 console.error(err);
+                if(loadingId && document.getElementById(loadingId)) document.getElementById(loadingId).remove();
+                
+                // Provide helpful context if it's a CORS block
+                let errorMsg = err.message;
+                if (err.message.includes("Failed to fetch")) {
+                    errorMsg = "Network error (CORS). Anthropic and OpenAI sometimes block browser calls depending on origin. Gemini is highly recommended for client-side apps.";
+                }
+
                 if(isJson) {
-                    appendChatMessage('System', `Agentic Error: ${err.message}`, true);
+                    appendChatMessage('System', `Agentic Error: ${errorMsg}`, true);
                 } else {
-                    appendChatMessage('System', `Error: ${err.message}`, true);
+                    appendChatMessage('System', `Error: ${errorMsg}`, true);
                 }
                 return null;
             }
         }
 
+        // --- STREAMING_CHUNK:Defining Agentic Action Tools... ---
         // --- Agentic Tools ---
         async function triggerTool(toolId) {
             if (state.documents.length === 0) {
@@ -574,7 +663,7 @@
             switch(toolId) {
                 case 'loopholes':
                     appendChatMessage('User', 'Triggered: Find Loopholes');
-                    const response = await callGeminiAPI("Scan the provided documents for intentionally vague legal phrasing, loopholes, or ambiguously defined terms. List them clearly and explain why they might be problematic or open to exploitation.");
+                    const response = await callLLMAPI("Scan the provided documents for intentionally vague legal phrasing, loopholes, or ambiguously defined terms. List them clearly and explain why they might be problematic or open to exploitation.");
                     if (response) appendChatMessage('AI', response);
                     break;
                 case 'redline':
@@ -583,7 +672,7 @@
                         return;
                     }
                     appendChatMessage('User', 'Triggered: Amendment Redlining');
-                    const diffRes = await callGeminiAPI("Compare the uploaded documents. Act as a legal redliner. Summarize what exact major provisions were added, removed, or significantly altered between the documents.");
+                    const diffRes = await callLLMAPI("Compare the uploaded documents. Act as a legal redliner. Summarize what exact major provisions were added, removed, or significantly altered between the documents.");
                     if (diffRes) appendChatMessage('AI', diffRes);
                     break;
                 case 'map':
@@ -633,7 +722,7 @@
                 required: ["nodes", "edges"]
             };
 
-            const data = await callGeminiAPI("Analyze the legislation and identify the key stakeholders. Determine who benefits ('winner'), who is negatively impacted ('loser'), and who is involved but neutral ('neutral'). Also map relationships between them.", true, schema);
+            const data = await callLLMAPI("Analyze the legislation and identify the key stakeholders. Determine who benefits ('winner'), who is negatively impacted ('loser'), and who is involved but neutral ('neutral'). Also map relationships between them.", true, schema);
             
             hideViewerLoader();
             
@@ -671,6 +760,7 @@
             }
         }
 
+        // --- STREAMING_CHUNK:Implementing Timeline generation visually... ---
         // Feature: Timeline Visualizer (DOM rendering + Structured JSON)
         async function generateTimeline() {
             appendChatMessage('User', 'Triggered: Implementation Timeline');
@@ -696,7 +786,7 @@
                 required: ["events"]
             };
 
-            const data = await callGeminiAPI("Extract all specific dates, implementation deadlines, effective dates, or timing requirements from the legislation. Output them chronologically.", true, schema);
+            const data = await callLLMAPI("Extract all specific dates, implementation deadlines, effective dates, or timing requirements from the legislation. Output them chronologically.", true, schema);
             
             hideViewerLoader();
 
@@ -710,7 +800,7 @@
                     return;
                 }
 
-                data.events.forEach((ev, idx) => {
+                data.events.forEach((ev) => {
                     const el = document.createElement('div');
                     el.className = 'relative pl-6 sm:pl-8';
                     el.innerHTML = `

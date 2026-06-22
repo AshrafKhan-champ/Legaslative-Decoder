@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Legislative Decoder</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        civic: {
+                            50: '#f0f4f8',
+                            100: '#d9e2ec',
+                            500: '#334e68',
+                            700: '#243b53',
+                            900: '#102a43',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Vis-Network -->
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Custom scrollbar for a polished look */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        #pdf-canvas { direction: ltr; max-width: 100%; height: auto; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .vis-network:focus { outline: none; }
+        .loader { border: 3px solid #f3f3f3; border-radius: 50%; border-top: 3px solid #102a43; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .chat-message { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-civic-50 text-civic-900 h-screen overflow-hidden flex flex-col font-sans">
+
+    <!-- Header -->
+    <header class="bg-civic-900 text-white p-4 flex justify-between items-center shadow-md shrink-0">
+        <div class="flex items-center space-x-3">
+            <i data-lucide="landmark" class="w-6 h-6 text-blue-300"></i>
+            <h1 class="text-xl font-bold tracking-wide">The Legislative Decoder <span class="text-xs font-normal bg-blue-700 px-2 py-1 rounded ml-2 text-blue-100">Civic Tech Hub</span></h1>
+        </div>
+        <div class="flex items-center space-x-4">
+            <div class="relative">
+                <i data-lucide="key" id="api-key-icon" class="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 transition-colors"></i>
+                <input type="password" id="api-key" placeholder="Enter Gemini API Key..." class="pl-9 pr-8 py-1.5 rounded bg-civic-700 border border-civic-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 text-white placeholder-gray-400 transition-all w-64" autocomplete="off">
+                <div id="api-key-indicator" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-red-400 transition-colors shadow-[0_0_5px_rgba(248,113,113,0.5)]" title="API Key Missing"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex overflow-hidden">
+        
+        <!-- Left Sidebar: Document Management & Tools -->
+        <aside class="w-1/4 bg-white border-r border-civic-100 flex flex-col z-10 shadow-[4px_0_24px_rgba(0,0,0,0.02)]">
+            <div class="p-4 border-b border-civic-100 bg-civic-50 flex justify-between items-center">
+                <h2 class="font-semibold text-civic-700 flex items-center"><i data-lucide="files" class="w-4 h-4 mr-2"></i> Documents (<span id="doc-count">0</span>/5)</h2>
+                <label for="file-upload" class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white p-1.5 rounded transition-colors" title="Upload PDF">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                </label>
+                <input type="file" id="file-upload" class="hidden" accept=".pdf" multiple>
+            </div>
+            
+            <div id="document-list" class="flex-1 overflow-y-auto p-2 space-y-2">
+                <div id="empty-state" class="text-sm text-gray-400 text-center mt-10 p-4 border-2 border-dashed border-gray-200 rounded-lg">
+                    <i data-lucide="upload-cloud" class="w-8 h-8 mx-auto mb-2 text-gray-300"></i>
+                    Upload up to 5 PDFs to begin analysis.
+                </div>
+            </div>
+
+            <!-- Agentic Tools -->
+            <div class="p-4 border-t border-civic-100 bg-gray-50 flex flex-col space-y-3">
+                <h3 class="text-xs font-bold uppercase text-gray-500 mb-1">Agentic Actions</h3>
+                <button onclick="triggerTool('loopholes')" class="flex items-center text-sm p-2 bg-white border border-gray-200 rounded hover:bg-red-50 hover:border-red-200 transition-all text-left shadow-sm group">
+                    <div class="bg-red-100 p-1.5 rounded mr-3 group-hover:bg-red-200"><i data-lucide="search" class="w-4 h-4 text-red-600"></i></div>
+                    <div>
+                        <span class="font-semibold block text-civic-700">Find Loopholes</span>
+                        <span class="text-xs text-gray-500">Scan for vague phrasing</span>
+                    </div>
+                </button>
+                <button onclick="triggerTool('map')" class="flex items-center text-sm p-2 bg-white border border-gray-200 rounded hover:bg-green-50 hover:border-green-200 transition-all text-left shadow-sm group">
+                    <div class="bg-green-100 p-1.5 rounded mr-3 group-hover:bg-green-200"><i data-lucide="network" class="w-4 h-4 text-green-600"></i></div>
+                    <div>
+                        <span class="font-semibold block text-civic-700">Stakeholder Map</span>
+                        <span class="text-xs text-gray-500">Generate visual impact network</span>
+                    </div>
+                </button>
+                <button onclick="triggerTool('timeline')" class="flex items-center text-sm p-2 bg-white border border-gray-200 rounded hover:bg-orange-50 hover:border-orange-200 transition-all text-left shadow-sm group">
+                    <div class="bg-orange-100 p-1.5 rounded mr-3 group-hover:bg-orange-200"><i data-lucide="calendar" class="w-4 h-4 text-orange-600"></i></div>
+                    <div>
+                        <span class="font-semibold block text-civic-700">Implementation Timeline</span>
+                        <span class="text-xs text-gray-500">Extract dates & deadlines</span>
+                    </div>
+                </button>
+                <button onclick="triggerTool('redline')" class="flex items-center text-sm p-2 bg-white border border-gray-200 rounded hover:bg-purple-50 hover:border-purple-200 transition-all text-left shadow-sm group">
+                    <div class="bg-purple-100 p-1.5 rounded mr-3 group-hover:bg-purple-200"><i data-lucide="file-diff" class="w-4 h-4 text-purple-600"></i></div>
+                    <div>
+                        <span class="font-semibold block text-civic-700">Amendment Redlining</span>
+                        <span class="text-xs text-gray-500">Compare multiple documents</span>
+                    </div>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Center: Viewer Area -->
+        <section class="flex-1 flex flex-col bg-gray-100 relative">
+            <div class="bg-white border-b border-civic-100 px-4 py-2 flex items-center space-x-1 shadow-sm z-10">
+                <button onclick="switchView('pdf')" id="tab-pdf" class="px-4 py-1.5 text-sm font-medium rounded bg-blue-100 text-blue-800 transition-colors">Document Viewer</button>
+                <button onclick="switchView('map')" id="tab-map" class="px-4 py-1.5 text-sm font-medium rounded text-gray-600 hover:bg-gray-100 transition-colors">Stakeholder Map</button>
+                <button onclick="switchView('timeline')" id="tab-timeline" class="px-4 py-1.5 text-sm font-medium rounded text-gray-600 hover:bg-gray-100 transition-colors">Timeline</button>
+            </div>
+
+            <!-- Loader Overlay -->
+            <div id="viewer-loader" class="hidden absolute inset-0 bg-white/80 z-20 flex flex-col items-center justify-center backdrop-blur-sm">
+                <div class="loader mb-4"></div>
+                <p id="loader-text" class="text-civic-700 font-medium">Processing...</p>
+            </div>
+
+            <!-- PDF View -->
+            <div id="view-pdf" class="flex-1 overflow-auto p-8 flex flex-col items-center justify-start relative">
+                <div class="bg-white p-2 rounded shadow flex items-center space-x-4 mb-4 sticky top-0 z-10 border border-gray-200">
+                    <button onclick="prevPage()" class="p-1 hover:bg-gray-100 rounded text-gray-600"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+                    <span class="text-sm font-medium text-gray-700">Page <span id="page-num">0</span> / <span id="page-count">0</span></span>
+                    <button onclick="nextPage()" class="p-1 hover:bg-gray-100 rounded text-gray-600"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+                </div>
+                <canvas id="pdf-canvas" class="bg-white"></canvas>
+            </div>
+
+            <!-- Map View -->
+            <div id="view-map" class="hidden flex-1 relative bg-white">
+                <div id="network-container" class="w-full h-full"></div>
+            </div>
+
+            <!-- Timeline View -->
+            <div id="view-timeline" class="hidden flex-1 overflow-y-auto p-8 bg-gray-50">
+                <div class="max-w-2xl mx-auto">
+                    <h3 class="text-2xl font-bold text-civic-900 mb-8 border-b pb-2"><i data-lucide="calendar-clock" class="inline w-6 h-6 mr-2 text-blue-600"></i>Implementation Timeline</h3>
+                    <div id="timeline-container" class="relative border-l-2 border-blue-200 ml-3 space-y-8">
+                        <!-- Timeline items injected here -->
+                        <div class="text-gray-500 italic ml-4 text-sm">Generate timeline using the tools menu.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Sidebar: Chat Interface -->
+        <aside class="w-1/4 bg-white border-l border-civic-100 flex flex-col shadow-[-4px_0_24px_rgba(0,0,0,0.02)] z-10">
+            <div class="p-4 border-b border-civic-100 bg-civic-50 flex justify-between items-center">
+                <h2 class="font-semibold text-civic-700 flex items-center"><i data-lucide="message-square" class="w-4 h-4 mr-2"></i> AI Assistant</h2>
+                
+                <!-- High Schooler Toggle -->
+                <label class="flex items-center cursor-pointer group" title="Simplify concepts to an 8th-grade level">
+                    <div class="relative">
+                        <input type="checkbox" id="high-school-toggle" class="sr-only">
+                        <div class="block bg-gray-300 w-10 h-6 rounded-full transition-colors group-hover:bg-gray-400"></div>
+                        <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition transform"></div>
+                    </div>
+                    <div class="ml-2 text-xs font-medium text-gray-600 flex items-center"><i data-lucide="graduation-cap" class="w-3.5 h-3.5 mr-1 text-blue-500"></i> ELI5 Mode</div>
+                </label>
+            </div>
+
+            <div id="chat-history" class="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50/50">
+                <div class="chat-message bg-white border border-gray-200 p-3 rounded-lg shadow-sm text-sm text-gray-700">
+                    Hello! I'm your Legislative AI Assistant. Upload documents on the left and ask me questions, or use the Agentic Actions to generate maps and timelines.
+                </div>
+            </div>
+
+            <div class="p-3 border-t border-civic-100 bg-white">
+                <form id="chat-form" class="relative">
+                    <textarea id="chat-input" rows="2" placeholder="Ask about the legislation..." class="w-full bg-gray-50 border border-gray-300 rounded-lg pl-3 pr-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"></textarea>
+                    <button type="submit" class="absolute right-2 bottom-2 bg-blue-600 text-white p-1.5 rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                    </button>
+                </form>
+            </div>
+        </aside>
+
+    </main>
+
+    <script>
+        // --- Initialization & State ---
+        lucide.createIcons();
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // --- API Key Indicator Logic ---
+        const apiKeyInput = document.getElementById('api-key');
+        const apiKeyIndicator = document.getElementById('api-key-indicator');
+        const apiKeyIcon = document.getElementById('api-key-icon');
+
+        apiKeyInput.addEventListener('input', (e) => {
+            if (e.target.value.trim().length > 0) {
+                apiKeyIndicator.classList.replace('bg-red-400', 'bg-green-400');
+                apiKeyIndicator.classList.replace('shadow-[0_0_5px_rgba(248,113,113,0.5)]', 'shadow-[0_0_5px_rgba(74,222,128,0.5)]');
+                apiKeyIndicator.title = "API Key Entered";
+                apiKeyIcon.classList.replace('text-gray-400', 'text-green-400');
+                apiKeyInput.classList.replace('border-civic-500', 'border-green-500');
+                apiKeyInput.classList.replace('focus:ring-blue-400', 'focus:ring-green-400');
+            } else {
+                apiKeyIndicator.classList.replace('bg-green-400', 'bg-red-400');
+                apiKeyIndicator.classList.replace('shadow-[0_0_5px_rgba(74,222,128,0.5)]', 'shadow-[0_0_5px_rgba(248,113,113,0.5)]');
+                apiKeyIndicator.title = "API Key Missing";
+                apiKeyIcon.classList.replace('text-green-400', 'text-gray-400');
+                apiKeyInput.classList.replace('border-green-500', 'border-civic-500');
+                apiKeyInput.classList.replace('focus:ring-green-400', 'focus:ring-blue-400');
+            }
+        });
+
+        const state = {
+            documents: [], // { id, name, text, pdfDoc, pageCount }
+            activeDocId: null,
+            pageNum: 1,
+            pageRendering: false,
+            pageNumPending: null,
+            canvas: document.getElementById('pdf-canvas'),
+            ctx: document.getElementById('pdf-canvas').getContext('2d'),
+            chatHistory: [],
+            network: null
+        };
+
+        const maxDocs = 5;
+
+        // --- UI Elements ---
+        const fileUpload = document.getElementById('file-upload');
+        const docList = document.getElementById('document-list');
+        const emptyState = document.getElementById('empty-state');
+        const docCountEl = document.getElementById('doc-count');
+        
+        // --- Document Handling ---
+        fileUpload.addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files);
+            if (state.documents.length + files.length > maxDocs) {
+                appendChatMessage("System", `You can only upload up to ${maxDocs} documents at a time.`, true);
+                return;
+            }
+
+            for (const file of files) {
+                if (file.type !== 'application/pdf') continue;
+                
+                showViewerLoader(`Parsing ${file.name}...`);
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    
+                    let fullText = "";
+                    for (let i = 1; i <= pdfDoc.numPages; i++) {
+                        const page = await pdfDoc.getPage(i);
+                        const textContent = await page.getTextContent();
+                        const pageText = textContent.items.map(item => item.str).join(' ');
+                        fullText += `[Page ${i}]\n` + pageText + "\n\n";
+                    }
+
+                    const docObj = {
+                        id: Date.now() + Math.random(),
+                        name: file.name,
+                        text: fullText,
+                        pdfDoc: pdfDoc,
+                        pageCount: pdfDoc.numPages
+                    };
+                    
+                    state.documents.push(docObj);
+                    if (!state.activeDocId) {
+                        setActiveDocument(docObj.id);
+                    }
+                    updateDocumentListUI();
+                } catch (error) {
+                    console.error("PDF Parsing error:", error);
+                    appendChatMessage("System", `Error parsing ${file.name}: ${error.message}`, true);
+                }
+                hideViewerLoader();
+            }
+            e.target.value = ''; // Reset input
+        });
+
+        function updateDocumentListUI() {
+            docCountEl.innerText = state.documents.length;
+            if (state.documents.length > 0) {
+                emptyState.style.display = 'none';
+            } else {
+                emptyState.style.display = 'block';
+                state.ctx.clearRect(0, 0, state.canvas.width, state.canvas.height);
+                document.getElementById('page-num').textContent = '0';
+                document.getElementById('page-count').textContent = '0';
+            }
+
+            // Keep empty state if present, clear rest
+            Array.from(docList.children).forEach(child => {
+                if(child.id !== 'empty-state') child.remove();
+            });
+
+            state.documents.forEach(doc => {
+                const el = document.createElement('div');
+                const isActive = doc.id === state.activeDocId;
+                el.className = `p-2 rounded border cursor-pointer flex justify-between items-center transition-colors text-sm ${isActive ? 'bg-blue-50 border-blue-300' : 'bg-white border-gray-200 hover:bg-gray-50'}`;
+                el.innerHTML = `
+                    <div class="flex items-center overflow-hidden flex-1" onclick="setActiveDocument(${doc.id})">
+                        <i data-lucide="file-text" class="w-4 h-4 mr-2 shrink-0 ${isActive ? 'text-blue-600' : 'text-gray-400'}"></i>
+                        <span class="truncate font-medium text-gray-700">${doc.name}</span>
+                    </div>
+                    <button onclick="removeDocument(${doc.id})" class="ml-2 text-gray-400 hover:text-red-500 transition-colors p-1" title="Remove">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                `;
+                docList.appendChild(el);
+            });
+            lucide.createIcons();
+        }
+
+        function setActiveDocument(id) {
+            state.activeDocId = id;
+            state.pageNum = 1;
+            updateDocumentListUI();
+            switchView('pdf');
+            renderPage(state.pageNum);
+        }
+
+        function removeDocument(id) {
+            state.documents = state.documents.filter(d => d.id !== id);
+            if (state.activeDocId === id) {
+                state.activeDocId = state.documents.length > 0 ? state.documents[0].id : null;
+            }
+            updateDocumentListUI();
+            if (state.activeDocId) {
+                renderPage(1);
+            }
+        }
+
+        // --- PDF Rendering ---
+        function renderPage(num) {
+            const activeDoc = state.documents.find(d => d.id === state.activeDocId);
+            if (!activeDoc) return;
+
+            state.pageRendering = true;
+            activeDoc.pdfDoc.getPage(num).then(page => {
+                const viewport = page.getViewport({ scale: 1.5 });
+                state.canvas.height = viewport.height;
+                state.canvas.width = viewport.width;
+
+                const renderContext = {
+                    canvasContext: state.ctx,
+                    viewport: viewport
+                };
+                
+                const renderTask = page.render(renderContext);
+                renderTask.promise.then(() => {
+                    state.pageRendering = false;
+                    if (state.pageNumPending !== null) {
+                        renderPage(state.pageNumPending);
+                        state.pageNumPending = null;
+                    }
+                });
+            });
+
+            document.getElementById('page-num').textContent = num;
+            document.getElementById('page-count').textContent = activeDoc.pageCount;
+        }
+
+        function queueRenderPage(num) {
+            if (state.pageRendering) {
+                state.pageNumPending = num;
+            } else {
+                renderPage(num);
+            }
+        }
+
+        function prevPage() {
+            if (state.pageNum <= 1) return;
+            state.pageNum--;
+            queueRenderPage(state.pageNum);
+        }
+
+        function nextPage() {
+            const activeDoc = state.documents.find(d => d.id === state.activeDocId);
+            if (!activeDoc || state.pageNum >= activeDoc.pageCount) return;
+            state.pageNum++;
+            queueRenderPage(state.pageNum);
+        }
+
+        // --- UI Interactions ---
+        function switchView(view) {
+            ['pdf', 'map', 'timeline'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.add('hidden');
+                document.getElementById(`tab-${v}`).classList.replace('bg-blue-100', 'hover:bg-gray-100');
+                document.getElementById(`tab-${v}`).classList.replace('text-blue-800', 'text-gray-600');
+            });
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+            document.getElementById(`tab-${view}`).classList.replace('hover:bg-gray-100', 'bg-blue-100');
+            document.getElementById(`tab-${view}`).classList.replace('text-gray-600', 'text-blue-800');
+
+            if (view === 'map' && state.network) {
+                // Resize map when it becomes visible
+                setTimeout(() => state.network.fit(), 100); 
+            }
+        }
+
+        function showViewerLoader(text) {
+            document.getElementById('viewer-loader').classList.remove('hidden');
+            document.getElementById('loader-text').innerText = text;
+        }
+        function hideViewerLoader() {
+            document.getElementById('viewer-loader').classList.add('hidden');
+        }
+
+        // High schooler toggle styling logic
+        const hsToggle = document.getElementById('high-school-toggle');
+        hsToggle.addEventListener('change', (e) => {
+            const dot = e.target.nextElementSibling.nextElementSibling;
+            const bg = e.target.nextElementSibling;
+            if (e.target.checked) {
+                dot.style.transform = 'translateX(100%)';
+                bg.classList.replace('bg-gray-300', 'bg-blue-500');
+            } else {
+                dot.style.transform = 'translateX(0)';
+                bg.classList.replace('bg-blue-500', 'bg-gray-300');
+            }
+        });
+
+        // --- Chat & AI Integration ---
+        const chatForm = document.getElementById('chat-form');
+        const chatInput = document.getElementById('chat-input');
+        const chatHistoryEl = document.getElementById('chat-history');
+
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = chatInput.value.trim();
+            if (!text) return;
+
+            appendChatMessage('User', text);
+            chatInput.value = '';
+            
+            const response = await callGeminiAPI(text, false);
+            if (response) {
+                appendChatMessage('AI', response);
+            }
+        });
+
+        chatInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                chatForm.dispatchEvent(new Event('submit'));
+            }
+        });
+
+        function appendChatMessage(role, text, isError = false) {
+            const el = document.createElement('div');
+            el.className = `chat-message p-3 rounded-lg text-sm shadow-sm border ${role === 'User' ? 'bg-blue-50 border-blue-100 ml-6' : 'bg-white border-gray-200 mr-6'} ${isError ? 'bg-red-50 border-red-200 text-red-700' : 'text-gray-800'}`;
+            
+            let icon = role === 'User' ? '<i data-lucide="user" class="w-4 h-4 text-blue-600 inline mr-1"></i>' : '<i data-lucide="bot" class="w-4 h-4 text-civic-700 inline mr-1"></i>';
+            if (isError) icon = '<i data-lucide="alert-circle" class="w-4 h-4 text-red-600 inline mr-1"></i>';
+            
+            // Basic markdown parsing for bold
+            const formattedText = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+
+            el.innerHTML = `<div class="font-semibold text-xs mb-1 flex items-center">${icon} ${role}</div><div class="leading-relaxed">${formattedText}</div>`;
+            chatHistoryEl.appendChild(el);
+            chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
+            lucide.createIcons();
+        }
+
+        function getContextText() {
+            if (state.documents.length === 0) return "No documents uploaded.";
+            let ctx = "UPLOADED DOCUMENTS:\n";
+            state.documents.forEach(doc => {
+                ctx += `--- START DOCUMENT: ${doc.name} ---\n`;
+                // Limit chars to prevent massive payloads if needed, though gemini handles 1M+. 
+                ctx += doc.text + "\n"; 
+                ctx += `--- END DOCUMENT: ${doc.name} ---\n\n`;
+            });
+            return ctx;
+        }
+
+        async function callGeminiAPI(promptText, isJson = false, jsonSchema = null) {
+            const apiKey = document.getElementById('api-key').value.trim();
+            if (!apiKey) {
+                appendChatMessage('System', 'Please enter your Gemini API key in the top right.', true);
+                return null;
+            }
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+            const isHighSchooler = document.getElementById('high-school-toggle').checked;
+
+            let systemInstruction = "You are an expert civic technologist and legislative analyst. Your job is to analyze the provided documents, answer questions factually based on them, and help the user understand complex legislation. You must handle general queries gracefully, but prioritize uploaded documents when analyzing laws.";
+            if (isHighSchooler) {
+                systemInstruction += " EXTREMELY IMPORTANT: Explain everything at an 8th-grade level. Use simple vocabulary, analogies (like sports or school rules), and completely drop complex legal jargon.";
+            }
+
+            let fullPrompt = `Context Documents:\n${getContextText()}\n\nUser Request: ${promptText}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: fullPrompt }] }],
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+            };
+
+            if (isJson && jsonSchema) {
+                payload.generationConfig = {
+                    responseMimeType: "application/json",
+                    responseSchema: jsonSchema
+                };
+            }
+
+            try {
+                // Show thinking indicator in chat if it's a standard chat query
+                let loadingId = null;
+                if(!isJson) {
+                    const el = document.createElement('div');
+                    loadingId = 'loader-' + Date.now();
+                    el.id = loadingId;
+                    el.className = `chat-message p-3 rounded-lg text-sm shadow-sm border bg-white border-gray-200 mr-6 text-gray-500 italic flex items-center`;
+                    el.innerHTML = `<div class="loader w-4 h-4 mr-2 border-gray-300 border-t-civic-700"></div> AI is analyzing...`;
+                    chatHistoryEl.appendChild(el);
+                    chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
+                }
+
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if(loadingId) {
+                    document.getElementById(loadingId).remove();
+                }
+
+                const data = await res.json();
+                
+                if (data.error) {
+                    throw new Error(data.error.message);
+                }
+
+                const outputText = data.candidates[0].content.parts[0].text;
+                
+                if (isJson) {
+                    try {
+                        return JSON.parse(outputText);
+                    } catch (e) {
+                        console.error("Failed to parse JSON from LLM:", outputText);
+                        throw new Error("AI returned malformed data formatting.");
+                    }
+                }
+                
+                return outputText;
+
+            } catch (err) {
+                console.error(err);
+                if(isJson) {
+                    appendChatMessage('System', `Agentic Error: ${err.message}`, true);
+                } else {
+                    appendChatMessage('System', `Error: ${err.message}`, true);
+                }
+                return null;
+            }
+        }
+
+        // --- Agentic Tools ---
+        async function triggerTool(toolId) {
+            if (state.documents.length === 0) {
+                appendChatMessage("System", "Please upload at least one document to use this tool.", true);
+                return;
+            }
+
+            switch(toolId) {
+                case 'loopholes':
+                    appendChatMessage('User', 'Triggered: Find Loopholes');
+                    const response = await callGeminiAPI("Scan the provided documents for intentionally vague legal phrasing, loopholes, or ambiguously defined terms. List them clearly and explain why they might be problematic or open to exploitation.");
+                    if (response) appendChatMessage('AI', response);
+                    break;
+                case 'redline':
+                    if (state.documents.length < 2) {
+                        appendChatMessage("System", "Amendment Redlining requires at least two documents uploaded to compare.", true);
+                        return;
+                    }
+                    appendChatMessage('User', 'Triggered: Amendment Redlining');
+                    const diffRes = await callGeminiAPI("Compare the uploaded documents. Act as a legal redliner. Summarize what exact major provisions were added, removed, or significantly altered between the documents.");
+                    if (diffRes) appendChatMessage('AI', diffRes);
+                    break;
+                case 'map':
+                    generateStakeholderMap();
+                    break;
+                case 'timeline':
+                    generateTimeline();
+                    break;
+            }
+        }
+
+        // Feature: Stakeholder Map (vis-network + Structured JSON)
+        async function generateStakeholderMap() {
+            appendChatMessage('User', 'Triggered: Stakeholder Map');
+            showViewerLoader('AI generating structural map...');
+            
+            const schema = {
+                type: "OBJECT",
+                properties: {
+                    nodes: {
+                        type: "ARRAY",
+                        description: "Entities, groups, or stakeholders affected by the legislation.",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                id: { type: "INTEGER" },
+                                label: { type: "STRING", description: "Name of the group/entity" },
+                                group: { type: "STRING", description: "Must be exactly 'winner', 'loser', or 'neutral'" }
+                            },
+                            required: ["id", "label", "group"]
+                        }
+                    },
+                    edges: {
+                        type: "ARRAY",
+                        description: "Relationships or impact flows between entities.",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                from: { type: "INTEGER" },
+                                to: { type: "INTEGER" },
+                                label: { type: "STRING", description: "Brief verb describing the relationship/impact" }
+                            },
+                            required: ["from", "to", "label"]
+                        }
+                    }
+                },
+                required: ["nodes", "edges"]
+            };
+
+            const data = await callGeminiAPI("Analyze the legislation and identify the key stakeholders. Determine who benefits ('winner'), who is negatively impacted ('loser'), and who is involved but neutral ('neutral'). Also map relationships between them.", true, schema);
+            
+            hideViewerLoader();
+            
+            if (data && data.nodes && data.edges) {
+                switchView('map');
+                
+                // Process nodes to add Vis-Network styling based on 'group'
+                const styledNodes = data.nodes.map(n => {
+                    let color = '#e2e8f0'; // neutral
+                    if (n.group === 'winner') color = '#bbf7d0'; // green
+                    if (n.group === 'loser') color = '#fecaca'; // red
+                    
+                    return {
+                        id: n.id,
+                        label: n.label,
+                        shape: 'box',
+                        color: { background: color, border: '#94a3b8' },
+                        font: { color: '#1e293b', face: 'system-ui' },
+                        margin: 10
+                    };
+                });
+
+                const container = document.getElementById('network-container');
+                const visData = {
+                    nodes: new vis.DataSet(styledNodes),
+                    edges: new vis.DataSet(data.edges)
+                };
+                const options = {
+                    edges: { arrows: 'to', font: { size: 12, align: 'middle' }, color: '#cbd5e1' },
+                    physics: { barnesHut: { springLength: 200 } }
+                };
+
+                state.network = new vis.Network(container, visData, options);
+                appendChatMessage('System', 'Stakeholder map generated successfully. Switch to the Map tab to view it.');
+            }
+        }
+
+        // Feature: Timeline Visualizer (DOM rendering + Structured JSON)
+        async function generateTimeline() {
+            appendChatMessage('User', 'Triggered: Implementation Timeline');
+            showViewerLoader('AI extracting temporal data...');
+
+            const schema = {
+                type: "OBJECT",
+                properties: {
+                    events: {
+                        type: "ARRAY",
+                        description: "Chronological list of deadlines, enactment dates, and milestones mentioned in the law.",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                date: { type: "STRING", description: "The date or timeframe (e.g., 'Jan 1, 2025', 'Within 90 days')" },
+                                title: { type: "STRING", description: "Short title of the event" },
+                                description: { type: "STRING", description: "Details of what happens on this date" }
+                            },
+                            required: ["date", "title", "description"]
+                        }
+                    }
+                },
+                required: ["events"]
+            };
+
+            const data = await callGeminiAPI("Extract all specific dates, implementation deadlines, effective dates, or timing requirements from the legislation. Output them chronologically.", true, schema);
+            
+            hideViewerLoader();
+
+            if (data && data.events) {
+                switchView('timeline');
+                const container = document.getElementById('timeline-container');
+                container.innerHTML = ''; // clear old
+
+                if (data.events.length === 0) {
+                    container.innerHTML = '<div class="text-gray-500 italic ml-4 text-sm">No specific implementation dates or deadlines found in the document.</div>';
+                    return;
+                }
+
+                data.events.forEach((ev, idx) => {
+                    const el = document.createElement('div');
+                    el.className = 'relative pl-6 sm:pl-8';
+                    el.innerHTML = `
+                        <div class="absolute w-4 h-4 bg-blue-500 rounded-full -left-[9px] top-1.5 border-4 border-gray-50 shadow"></div>
+                        <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-100 transition hover:shadow-md">
+                            <span class="inline-block px-2 py-1 bg-orange-100 text-orange-800 text-xs font-bold rounded mb-2"><i data-lucide="clock" class="w-3 h-3 inline mr-1"></i>${ev.date}</span>
+                            <h4 class="text-lg font-bold text-civic-900">${ev.title}</h4>
+                            <p class="text-gray-600 text-sm mt-1 leading-relaxed">${ev.description}</p>
+                        </div>
+                    `;
+                    container.appendChild(el);
+                });
+                lucide.createIcons();
+                appendChatMessage('System', 'Timeline generated successfully. Switch to the Timeline tab to view it.');
+            }
+        }
+    </script>
+</body>
+</html>
